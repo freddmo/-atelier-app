@@ -589,11 +589,12 @@ export const api = {
   async getCombos(): Promise<Combo[]> {
     return apiCall<Combo[]>({ action: 'getCombos' });
   },
-  async crearCombo(loteSuperior: string, loteInferior: string, usuario: string) {
-    return apiCall<{ comboId: string; loteSuperior: string; loteInferior: string }>({
+  async crearCombo(loteSuperior: string, loteInferior: string, usuario: string, cantidad = 1) {
+    return apiCall<{ comboId: string; loteSuperior: string; loteInferior: string; cantidad?: number }>({
       action: 'crearCombo',
       loteSuperior,
       loteInferior,
+      cantidad: String(cantidad),
       usuario,
     });
   },
