@@ -418,42 +418,111 @@ function FilaMaterial({
   );
 }
 
-// ===== FOTO TEMPORAL (solo en memoria, nunca se guarda) =====
-// Al elegir un archivo, se crea una URL local (URL.createObjectURL) que solo
-// vive en esta pestaña del navegador. Si recargas la página, se pierde.
+// ===== FOTO (se guarda en Google Drive) =====
+// Antes de subirla se achica en el navegador (lado mayor 1200 px, JPEG): pesa ~150–300 KB.
+function achicarImagen(file: File, max = 1200, calidad = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const ctx = c.getContext('2d');
+      if (!ctx) { reject(new Error('No se pudo procesar la imagen')); return; }
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', calidad));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la imagen')); };
+    img.src = url;
+  });
+}
+
 function FotoUpload({
-  id, url, onChange,
+  tipo, id, url, heredada, puedeEditar, onCambio,
 }: {
+  tipo: 'lote' | 'combo';
   id: string;
   url: string | undefined;
-  onChange: (id: string, url: string) => void;
+  heredada?: boolean;          // foto de otro lote de la misma prenda y color
+  puedeEditar: boolean;
+  onCambio: (id: string, url: string) => void;
 }) {
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+  const [subiendo, setSubiendo] = useState(false);
+  const [ampliada, setAmpliada] = useState(false);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    onChange(id, URL.createObjectURL(file));
+    const user = auth.getUser();
+    if (!user) return;
+    setSubiendo(true);
+    try {
+      const dataUrl = await achicarImagen(file);
+      onCambio(id, dataUrl); // se ve al instante mientras sube
+      const r = await api.subirFoto(tipo, id, dataUrl, user.usuario);
+      onCambio(id, r.fotoUrl);
+    } catch (err) {
+      onCambio(id, url || '');
+      alert('No se pudo guardar la foto: ' + (err instanceof Error ? err.message : 'desconocido'));
+    } finally {
+      setSubiendo(false);
+    }
   }
+
+  async function quitar() {
+    const user = auth.getUser();
+    if (!user || !confirm('¿Quitar esta foto?')) return;
+    setSubiendo(true);
+    try { await api.quitarFoto(tipo, id, user.usuario); onCambio(id, ''); }
+    catch (err) { alert('No se pudo quitar: ' + (err instanceof Error ? err.message : 'desconocido')); }
+    finally { setSubiendo(false); }
+  }
+
+  const chip = {
+    position: 'absolute' as const, width: 26, height: 26, borderRadius: '50%',
+    background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex',
+    alignItems: 'center', justifyContent: 'center', fontSize: 12, cursor: 'pointer',
+  };
 
   if (url) {
     return (
       <div style={{ position: 'relative', flexShrink: 0 }}>
-        <img
-          src={url}
-          alt=""
-          style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }}
-        />
-        <label
-          className="print-hide"
-          title="Cambiar foto"
-          style={{
-            position: 'absolute', bottom: -6, right: -6, width: 22, height: 22, borderRadius: '50%',
-            background: 'var(--surface)', border: '1px solid var(--border)', display: 'flex',
-            alignItems: 'center', justifyContent: 'center', fontSize: 11, cursor: 'pointer',
-          }}
-        >
-          ✎
-          <input type="file" accept="image/*" onChange={handleFile} style={{ display: 'none' }} />
-        </label>
+        <img src={url} alt="" onClick={() => setAmpliada(true)}
+          style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)', cursor: 'zoom-in', opacity: subiendo ? 0.5 : 1 }} />
+        {subiendo && <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>Guardando…</span>}
+        {heredada && !subiendo && (
+          <span title="Foto de otra pieza igual (misma prenda y color)"
+            style={{ position: 'absolute', top: 4, left: 4, fontSize: 9, background: 'rgba(0,0,0,.55)', color: '#fff', padding: '1px 5px', borderRadius: 4 }}>ref.</span>
+        )}
+        {puedeEditar && !subiendo && (
+          <>
+            <label className="print-hide" title="Cambiar foto" style={{ ...chip, bottom: -8, right: -8 }}>
+              ✎
+              <input type="file" accept="image/*" onChange={handleFile} style={{ display: 'none' }} />
+            </label>
+            {!heredada && (
+              <button className="print-hide" title="Quitar foto" aria-label="Quitar foto" onClick={quitar}
+                style={{ ...chip, bottom: -8, left: -8, padding: 0, color: 'var(--rose)' }}>✕</button>
+            )}
+          </>
+        )}
+        {ampliada && (
+          <div className="modal-bg" onClick={() => setAmpliada(false)} style={{ cursor: 'zoom-out' }}>
+            <img src={url.replace('sz=w800', 'sz=w1600')} alt="" style={{ maxWidth: '92vw', maxHeight: '88vh', borderRadius: 8, background: '#fff' }} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (!puedeEditar) {
+    return (
+      <div style={{ width: 96, height: 96, borderRadius: 6, flexShrink: 0, border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-faint)', fontSize: 11 }}>
+        Sin foto
       </div>
     );
   }
@@ -461,16 +530,16 @@ function FotoUpload({
   return (
     <label
       className="print-hide"
-      title="Subir foto (solo para esta sesión, no se guarda)"
+      title="Subir foto"
       style={{
-        width: 96, height: 96, borderRadius: 6, flexShrink: 0, cursor: 'pointer',
+        width: 96, height: 96, borderRadius: 6, flexShrink: 0, cursor: subiendo ? 'wait' : 'pointer',
         border: '1.5px dashed var(--border)', display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center', gap: 4, color: 'var(--text-faint)',
       }}
     >
       <span style={{ fontSize: 20 }}>📷</span>
-      <span style={{ fontSize: 10 }}>Foto</span>
-      <input type="file" accept="image/*" onChange={handleFile} style={{ display: 'none' }} />
+      <span style={{ fontSize: 10 }}>{subiendo ? 'Guardando…' : 'Foto'}</span>
+      <input type="file" accept="image/*" onChange={handleFile} disabled={subiendo} style={{ display: 'none' }} />
     </label>
   );
 }
@@ -480,8 +549,8 @@ export default function StockPage() {
   const [lotes, setLotes] = useState<LoteStock[]>([]);
   const [enCamino, setEnCamino] = useState<LoteEnCamino[]>([]);
   const [combos, setCombos] = useState<Combo[]>([]);
-  // Fotos temporales por tarjeta (clave = LOTE_ID o COMBO_ID) — solo viven en
-  // memoria del navegador, nunca se guardan. Se pierden si recargas la página.
+  // Fotos que se acaban de subir o quitar en esta sesión (clave = LOTE_ID o COMBO_ID).
+  // Las guardadas vienen del backend (FOTO_URL); esto solo las muestra al instante.
   const [fotos, setFotos] = useState<Record<string, string>>({});
   const [borrarLoteId, setBorrarLoteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -504,6 +573,7 @@ export default function StockPage() {
   const [deletingCombo, setDeletingCombo] = useState('');
   const [verPrecios, setVerPrecios] = useState(true); // inventario: con o sin precios
   const [soloLectura, setSoloLectura] = useState(false); // usuario "stock": solo mira el inventario
+  const [puedeFotos, setPuedeFotos] = useState(false);    // admin y bodega suben fotos; los demás solo las ven
 
   const [fechaHoy, setFechaHoy] = useState('');
 
@@ -513,6 +583,7 @@ export default function StockPage() {
     if (!user) { router.replace('/login'); return; }
     setIsAdmin(user.rol === 'admin');
     setSoloLectura(user.rol === 'stock');
+    setPuedeFotos(user.rol === 'admin' || user.rol === 'bodega');
     // Se calcula aquí (solo en el navegador) para evitar un mismatch de
     // hydration entre el servidor (UTC) y el cliente (Ecuador) — se
     // muestra en el header ("...· 11 de agosto de 2026").
@@ -1011,7 +1082,7 @@ export default function StockPage() {
 
                             {/* Foto (izquierda) + info (derecha) */}
                             <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-                              <FotoUpload id={c.COMBO_ID} url={fotos[c.COMBO_ID]} onChange={setFoto} />
+                              <FotoUpload tipo="combo" id={c.COMBO_ID} url={fotos[c.COMBO_ID] ?? c.FOTO_URL ?? c.superior.FOTO_URL ?? c.inferior.FOTO_URL} heredada={fotos[c.COMBO_ID] === undefined && !c.FOTO_URL && !!(c.superior.FOTO_URL || c.inferior.FOTO_URL)} puedeEditar={puedeFotos} onCambio={setFoto} />
                               <div style={{ flex: 1, minWidth: 0 }}>
 
                             {/* Cabecera con los colores del conjunto */}
@@ -1094,7 +1165,7 @@ export default function StockPage() {
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 12, marginBottom: 28 }}>
                     {lotesLibres.map(l => (
                       <div key={l.LOTE_ID} className="card" style={{ padding: 16, display: 'flex', gap: 14, alignItems: 'flex-start', borderColor: !l.tieneCourier ? 'var(--amber)' : undefined }}>
-                        <FotoUpload id={l.LOTE_ID} url={fotos[l.LOTE_ID]} onChange={setFoto} />
+                        <FotoUpload tipo="lote" id={l.LOTE_ID} url={fotos[l.LOTE_ID] ?? l.FOTO_URL} heredada={fotos[l.LOTE_ID] === undefined && !!l.FOTO_HEREDADA} puedeEditar={puedeFotos} onCambio={setFoto} />
                         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
                             <span style={{ fontSize: 10, color: 'var(--gold)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{l.TIPO_PRENDA || 'Pieza'}</span>
@@ -1154,7 +1225,7 @@ export default function StockPage() {
                     {caminoLibres.map(l => {
                       return (
                         <div key={l.LOTE_ID} className="card" style={{ padding: 16, display: 'flex', gap: 14, alignItems: 'flex-start', borderColor: 'var(--amber)' }}>
-                          <FotoUpload id={l.LOTE_ID} url={fotos[l.LOTE_ID]} onChange={setFoto} />
+                          <FotoUpload tipo="lote" id={l.LOTE_ID} url={fotos[l.LOTE_ID] ?? l.FOTO_URL} heredada={fotos[l.LOTE_ID] === undefined && !!l.FOTO_HEREDADA} puedeEditar={puedeFotos} onCambio={setFoto} />
                           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: 'var(--amber)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 10 }}>
                             <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--amber)' }} />
