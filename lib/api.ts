@@ -133,7 +133,6 @@ export type CrearPedidoParams = {
   };
   items: NuevoPedidoItem[];
   recibe?: { nombre: string; telefono: string; cedula: string; direccion: string; ciudad: string }; // si lo recibe otra persona
-  canje?: { recId: string; loteId?: string }; // ScrubMe Rewards: recompensa (de stock con loteId, o por encargo sin loteId)
   descuento: { monto: number; nota: string };
   estado: string;
   notas: string;
@@ -270,6 +269,8 @@ export type LoteStock = {
   FACTURA?: string;                            // número de factura con la que se compró
   TIPO_ENTRADA?: string;
   NOTA_STOCK?: string;                         // nota corta, ej. cuándo llega
+  FOTO_URL?: string;                           // foto (propia o de otro lote de la misma prenda y color)
+  FOTO_HEREDADA?: boolean;
 };
 
 export type LoteEnCamino = {
@@ -291,6 +292,8 @@ export type LoteEnCamino = {
   COLOR_HEX?: string;                          // ← NUEVO: hex del color, o '' si no está definido
   FACTURA?: string;
   NOTA_STOCK?: string;
+  FOTO_URL?: string;
+  FOTO_HEREDADA?: boolean;
 };
 
 export type Courier = {
@@ -339,6 +342,7 @@ export type ComboPieza = {
   COSTO_UNITARIO?: number;
   CANT_DISPONIBLE?: number;
   FACTURA?: string;
+  FOTO_URL?: string;
 };
 
 export type Combo = {
@@ -352,6 +356,7 @@ export type Combo = {
   costoSet?: number;   // costo de la pieza de arriba + la de abajo
   cantidad?: number;   // cuántos conjuntos completos hay (lo que alcance de la pieza con menos unidades)
   NOTA?: string;       // nota corta, ej. cuándo llega
+  FOTO_URL?: string;   // foto del conjunto (Google Drive)
 };
 
 // ============ FINANZAS v2 ============
@@ -394,19 +399,6 @@ export type Corte = {
   totales?: CorteTotales;
   anterior?: { repartible: { gananciaPedidosPagados: number; gastosFijos: number; donacion: number; neto: number;
     porSocio: number; cubiertoPorFreddy: number; porFreddyFinal: number; cantidadPedidos: number } } | null;
-};
-export type Recompensa = { id: string; nombre: string; sku: string; skus?: string[]; puntos: number; costo: number; activo: boolean };
-export type RewardsCliente = {
-  cliente: string; compras: number; saldo: number; porGanar: number; ganados: number; usados: number; vencidos: number;
-  proximoVencimiento: { fecha: string; puntos: number } | null;
-  alcanza: string; siguiente: { nombre: string; faltan: number } | null;
-  canjes: { fecha: string; pts: number; orden: string; recompensa: string; costo: number; tipo: string }[];
-};
-export type RewardsResumen = {
-  inicio: string; puntosPorUniforme: number; mesesVigencia: number;
-  catalogo: Recompensa[]; clientes: RewardsCliente[];
-  canjesPorMes: { mes: string; canjes: number; costo: number; puntos: number }[];
-  totales: { puntosVigentes: number; puntosPorGanar: number; costoCanjeado: number };
 };
 
 export type BarraRecupero = {
@@ -608,6 +600,24 @@ export const api = {
   async setNotaCombo(comboId: string, nota: string, usuario: string) {
     return apiCall<{ comboId: string; nota: string }>({ action: 'setNotaCombo', comboId, nota, usuario });
   },
+  // Fotos de stock: se suben por POST (no caben en la URL) y quedan en Google Drive
+  async subirFoto(tipo: 'lote' | 'combo', id: string, dataUrl: string, usuario: string): Promise<{ id: string; fotoUrl: string }> {
+    const apiUrl = await getApiUrl();
+    if (!apiUrl) throw new ApiError('No hay URL de API configurada', 0);
+    const mime = (dataUrl.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+    const res = await fetch(apiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // evita la verificación CORS previa
+      body: JSON.stringify({ action: 'subirFoto', tipo, id, base64: dataUrl, mime, usuario }),
+    });
+    if (!res.ok) throw new ApiError(`HTTP ${res.status}`, res.status);
+    const json = await res.json();
+    if (!json.ok) throw new ApiError(json.error || 'Error desconocido', json.code || 0);
+    return json.data;
+  },
+  async quitarFoto(tipo: 'lote' | 'combo', id: string, usuario: string) {
+    return apiCall<{ id: string }>({ action: 'quitarFoto', tipo, id, usuario });
+  },
   async setNotaLote(loteId: string, nota: string, usuario: string) {
     return apiCall<{ loteId: string; nota: string }>({ action: 'setNotaLote', loteId, nota, usuario });
   },
@@ -634,7 +644,6 @@ export const api = {
       notas: params.notas,
       fecha: params.fecha,
       ...(params.recibe ? { recibe: JSON.stringify(params.recibe) } : {}),
-      ...(params.canje ? { canje: JSON.stringify(params.canje) } : {}),
       usuario,
     });
   },
@@ -811,12 +820,6 @@ export const api = {
       action: 'editarItem', ordenId: p.ordenId, itemRow: String(p.itemRow), sku: p.sku, talla: p.talla,
       longitud: p.longitud, color: p.color, precio: p.precio === undefined ? '' : String(p.precio), usuario,
     });
-  },
-  async getRewards(): Promise<RewardsResumen> {
-    return apiCall<RewardsResumen>({ action: 'getRewards' });
-  },
-  async ajustarPuntos(cliente: string, puntos: number, nota: string, usuario: string) {
-    return apiCall<{ cliente: string; puntos: number }>({ action: 'ajustarPuntos', cliente, puntos: String(puntos), nota, usuario });
   },
   async getBarrasRecupero(): Promise<BarrasRecupero> {
     return apiCall<BarrasRecupero>({ action: 'getBarrasRecupero' });
