@@ -569,6 +569,7 @@ export default function StockPage() {
   // Armador de sets
   const [selSuperior, setSelSuperior] = useState('');
   const [selInferior, setSelInferior] = useState('');
+  const [cantCombo, setCantCombo] = useState(1); // cuántos conjuntos iguales armar
   const [savingCombo, setSavingCombo] = useState(false);
   const [deletingCombo, setDeletingCombo] = useState('');
   const [verPrecios, setVerPrecios] = useState(true); // inventario: con o sin precios
@@ -673,32 +674,42 @@ export default function StockPage() {
     ));
   }
   
-  const lotesEnCombos = new Set<string>();
+  // Cada conjunto usa "cantidad" unidades de cada pieza; lo que sobra del lote sigue suelto.
+  const usadosEnCombos: Record<string, number> = {};
   combos.forEach(c => {
-    lotesEnCombos.add(c.superior.LOTE_ID);
-    lotesEnCombos.add(c.inferior.LOTE_ID);
+    const n = c.cantidad ?? 1;
+    usadosEnCombos[c.superior.LOTE_ID] = (usadosEnCombos[c.superior.LOTE_ID] || 0) + n;
+    usadosEnCombos[c.inferior.LOTE_ID] = (usadosEnCombos[c.inferior.LOTE_ID] || 0) + n;
   });
+  const libresDe = (id: string, disp: number) => Math.max(0, (Number(disp) || 0) - (usadosEnCombos[id] || 0));
 
-  const lotesLibres = lotes.filter(l => !lotesEnCombos.has(l.LOTE_ID) && !l.enCamino);
-  const caminoLibres = enCamino.filter(l => !lotesEnCombos.has(l.LOTE_ID));
+  const lotesLibres = lotes
+    .filter(l => !l.enCamino)
+    .map(l => ({ ...l, CANT_DISPONIBLE: libresDe(l.LOTE_ID, l.CANT_DISPONIBLE) }))
+    .filter(l => l.CANT_DISPONIBLE > 0);
+  const caminoLibres = enCamino
+    .map(l => ({ ...l, CANT_DISPONIBLE: libresDe(l.LOTE_ID, l.CANT_DISPONIBLE) }))
+    .filter(l => l.CANT_DISPONIBLE > 0);
 
-  type OpcionPieza = { LOTE_ID: string; NOMBRE_PRODUCTO: string; TIPO_PRENDA: string; TALLA: string; LONGITUD: string; COLOR: string; enCamino: boolean };
+  type OpcionPieza = { LOTE_ID: string; NOMBRE_PRODUCTO: string; TIPO_PRENDA: string; TALLA: string; LONGITUD: string; COLOR: string; enCamino: boolean; libres: number };
   // OJO: "lotes" (de getStockDisponible) YA incluye tanto lo llegado como lo
   // en camino, cada uno marcado con su bandera .enCamino — por eso NO se
   // combina aquí con el estado "enCamino" (ese es de getLotesEnCamino, una
   // llamada aparte para la sección de despacho). Combinarlos duplicaba cada
   // prenda en camino en este selector.
   const piezasParaArmar: OpcionPieza[] = lotes
-    .filter(l => !lotesEnCombos.has(l.LOTE_ID))
-    .map(l => ({ LOTE_ID: l.LOTE_ID, NOMBRE_PRODUCTO: l.NOMBRE_PRODUCTO, TIPO_PRENDA: l.TIPO_PRENDA, TALLA: l.TALLA, LONGITUD: l.LONGITUD, COLOR: l.COLOR, enCamino: !!l.enCamino }));
+    .map(l => ({ LOTE_ID: l.LOTE_ID, NOMBRE_PRODUCTO: l.NOMBRE_PRODUCTO, TIPO_PRENDA: l.TIPO_PRENDA, TALLA: l.TALLA, LONGITUD: l.LONGITUD, COLOR: l.COLOR, enCamino: !!l.enCamino, libres: libresDe(l.LOTE_ID, l.CANT_DISPONIBLE) }))
+    .filter(p => p.libres > 0);
 
   const superiores = piezasParaArmar.filter(p => ['TOP', 'CAMISA'].includes(String(p.TIPO_PRENDA || '').toUpperCase()));
   const inferiores = piezasParaArmar.filter(p => String(p.TIPO_PRENDA || '').toUpperCase() === 'PANTALON');
   const piezaSup = piezasParaArmar.find(p => p.LOTE_ID === selSuperior);
   const piezaInf = piezasParaArmar.find(p => p.LOTE_ID === selInferior);
+  const maxConjuntos = piezaSup && piezaInf ? Math.min(piezaSup.libres, piezaInf.libres) : 1;
+  const cantConjuntos = Math.min(Math.max(1, cantCombo), maxConjuntos);
 
   function etiquetaOpcion(p: OpcionPieza) {
-    return `${p.NOMBRE_PRODUCTO} · ${p.TALLA} · ${p.COLOR}${p.enCamino ? ' · 🚚 en camino' : ''}`;
+    return `${p.NOMBRE_PRODUCTO} · ${p.TALLA} · ${p.COLOR}${p.libres > 1 ? ` · ${p.libres} libres` : ''}${p.enCamino ? ' · 🚚 en camino' : ''}`;
   }
 
   async function guardarCombo() {
@@ -707,9 +718,10 @@ export default function StockPage() {
     if (!user) return;
     setSavingCombo(true);
     try {
-      await api.crearCombo(selSuperior, selInferior, user.usuario);
+      await api.crearCombo(selSuperior, selInferior, user.usuario, cantConjuntos);
       setSelSuperior('');
       setSelInferior('');
+      setCantCombo(1);
       await load();
     } catch (err) {
       alert('Error: ' + (err instanceof Error ? err.message : 'desconocido'));
@@ -1042,8 +1054,17 @@ export default function StockPage() {
                             ) : <span style={{ color: 'var(--text-faint)', fontSize: 13 }}>(sin pieza inferior)</span>}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end' }}>
-                          <button className="btn" onClick={() => { setSelSuperior(''); setSelInferior(''); }} disabled={savingCombo} style={{ padding: '6px 12px', fontSize: 12 }}>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 14, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {maxConjuntos > 1 && (
+                            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-soft)', marginRight: 'auto' }}>
+                              Armar
+                              <select className="input" value={cantConjuntos} onChange={(e) => setCantCombo(Number(e.target.value))} style={{ width: 70, padding: '4px 8px' }}>
+                                {Array.from({ length: maxConjuntos }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}</option>)}
+                              </select>
+                              conjunto{cantConjuntos === 1 ? '' : 's'} (hay {maxConjuntos} posibles)
+                            </label>
+                          )}
+                          <button className="btn" onClick={() => { setSelSuperior(''); setSelInferior(''); setCantCombo(1); }} disabled={savingCombo} style={{ padding: '6px 12px', fontSize: 12 }}>
                             Limpiar
                           </button>
                           <button className="btn btn-primary" onClick={guardarCombo} disabled={savingCombo || !selSuperior || !selInferior} style={{ padding: '6px 14px', fontSize: 12 }}>
@@ -1135,7 +1156,6 @@ export default function StockPage() {
                                     <div className="print-hide tabular" style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 2 }}>
                                       {[
                                         verPrecios && p.COSTO_UNITARIO !== undefined ? fmtMoney(p.COSTO_UNITARIO) : '',
-                                        p.CANT_DISPONIBLE !== undefined && p.CANT_DISPONIBLE > 1 ? `×${p.CANT_DISPONIBLE}` : '',
                                         p.FACTURA ? `Factura ${p.FACTURA}` : '',
                                       ].filter(Boolean).join(' · ')}
                                     </div>
