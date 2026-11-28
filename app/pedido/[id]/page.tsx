@@ -15,7 +15,7 @@ import EditarItemModal from '@/components/EditarItemModal';
 import RecibeEditor, { recibeDe } from '@/components/RecibeEditor';
 import CancelarItemModal from '@/components/CancelarItemModal';
 import PerdidaTransitoModal from '@/components/PerdidaTransitoModal';
-import { CourierInput, NotaBodegaInput, PuntosPedido } from '@/components/OrderCard';
+import { CourierInput, NotaBodegaInput } from '@/components/OrderCard';
 
 function fmtMoney(n: number) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -477,7 +477,6 @@ export default function PedidoDetallePage() {
                 </div>
               </div>
               <NotaBodegaInput ordenId={pedido.ORDEN_ID} valorInicial={String((pedido as { NOTA_BODEGA?: string }).NOTA_BODEGA ?? '').trim()} />
-              <PuntosPedido pedido={pedido} />
               <RecibeEditor
                 ordenId={pedido.ORDEN_ID}
                 inicial={recibeDe(pedido as unknown as Record<string, unknown>)}
