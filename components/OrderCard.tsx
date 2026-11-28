@@ -104,12 +104,6 @@ function generarMensajeListoParaEnviar(pedido: Pedido): string {
   mensaje += `🗓️ *Viernes*\n`;
   mensaje += `🕥 10:30 a. m. – 4:00 p. m.\n\n`;
   mensaje += `📦 ¡Tu pedido ya está listo para ser entregado!\n`;
-  const ptsPedido = Number((pedido as { REW_PUNTOS_PEDIDO?: number }).REW_PUNTOS_PEDIDO) || 0;
-  if (ptsPedido > 0) {
-    const saldoPts = Number((pedido as { REW_SALDO_CLIENTA?: number }).REW_SALDO_CLIENTA) || 0;
-    const yaGanados = (pedido as { REW_ESTADO_PEDIDO?: string }).REW_ESTADO_PEDIDO === 'GANADOS';
-    mensaje += `\n⭐ Con este pedido ganas *${ptsPedido} puntos* ScrubMe Rewards (tendrás ${yaGanados ? saldoPts : saldoPts + ptsPedido} en total).\n`;
-  }
   if (saldo > 0.005) {
     mensaje += `\n💰 Saldo pendiente: *$${saldo.toFixed(2)}*\n`;
   }
@@ -317,22 +311,6 @@ function gruposPorFactura(items: Pedido['items']) {
   return grupos;
 }
 
-// ScrubMe Rewards: puntos que gana este pedido y saldo de la clienta
-export function PuntosPedido({ pedido }: { pedido: Pedido }) {
-  const p = pedido as { REW_PUNTOS_PEDIDO?: number; REW_ESTADO_PEDIDO?: string; REW_SALDO_CLIENTA?: number; REW_SIGUIENTE?: string };
-  const pts = Number(p.REW_PUNTOS_PEDIDO) || 0;
-  const saldo = Number(p.REW_SALDO_CLIENTA) || 0;
-  if (!pts && !saldo) return null;
-  const estado = p.REW_ESTADO_PEDIDO === 'GANADOS' ? 'ganados' : 'al entregar y pagar';
-  return (
-    <div style={{ fontSize: 12, color: 'var(--text-soft)' }}>
-      ⭐ {pts > 0 ? <>Este pedido: <strong style={{ color: 'var(--text)' }}>+{pts} pts</strong> ({estado}) · </> : null}
-      Saldo de la clienta: <strong style={{ color: 'var(--text)' }}>{saldo} pts</strong>
-      {p.REW_SIGUIENTE ? <> · Siguiente: {p.REW_SIGUIENTE}</> : null}
-    </div>
-  );
-}
-
 function CardExtra({ pedido }: { pedido: Pedido }) {
   const [recibe, setRecibe] = useState<Recibe>(() => recibeDe(pedido as unknown as Record<string, unknown>));
   const items = (pedido.items || []).filter(
@@ -348,8 +326,6 @@ function CardExtra({ pedido }: { pedido: Pedido }) {
       </div>
 
       <NotaBodegaInput ordenId={pedido.ORDEN_ID} valorInicial={str((pedido as any).NOTA_BODEGA)} />
-
-      <PuntosPedido pedido={pedido} />
 
       {hayRecibe(recibe) ? null : <VerificarInfoCliente pedido={pedido} />}
 
