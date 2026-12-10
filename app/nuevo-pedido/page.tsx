@@ -7,6 +7,7 @@ import { Producto } from '@/lib/types';
 import { auth } from '@/lib/auth';
 import Navbar from '@/components/Navbar';
 import { RecibeCampos, RECIBE_VACIO, hayRecibe, type Recibe } from '@/components/RecibeEditor';
+import { InstagramLink, igNormal } from '@/components/OrderCard';
 
 function fmtMoney(n: number) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -52,11 +53,11 @@ export default function NuevoPedidoPage() {
   const [clienteBusqueda, setClienteBusqueda] = useState('');
   const [clienteSel, setClienteSel] = useState<Cliente | null>(null);
   const [nuevoCliente, setNuevoCliente] = useState({
-    nombre: '', telefono: '', direccion: '', ciudad: '', cedulaRuc: '', industria: '', email: '',
+    nombre: '', telefono: '', direccion: '', ciudad: '', cedulaRuc: '', industria: '', instagram: '',
   });
   const [guardandoCliente, setGuardandoCliente] = useState(false);
   const [editandoDireccion, setEditandoDireccion] = useState(false);
-  const [editFields, setEditFields] = useState({ direccion: '', ciudad: '', telefono: '' });
+  const [editFields, setEditFields] = useState({ direccion: '', ciudad: '', telefono: '', instagram: '' });
   const [guardandoEdit, setGuardandoEdit] = useState(false);
   const [lineas, setLineas] = useState<LineaProducto[]>([]);
   const [precioNegociado, setPrecioNegociado] = useState('');
@@ -114,7 +115,7 @@ export default function NuevoPedidoPage() {
       setClientes(prev => [...prev, creado]);
       setClienteSel(creado);
       setClienteEsNuevo(false);
-      setNuevoCliente({ nombre: '', telefono: '', direccion: '', ciudad: '', cedulaRuc: '', industria: '', email: '' });
+      setNuevoCliente({ nombre: '', telefono: '', direccion: '', ciudad: '', cedulaRuc: '', industria: '', instagram: '' });
       setToast(`✅ Cliente ${creado.CLIENTE_ID} guardado`);
       setTimeout(() => setToast(''), 3000);
     } catch (err) {
@@ -131,7 +132,8 @@ export default function NuevoPedidoPage() {
     setGuardandoEdit(true);
     try {
       await api.actualizarCliente(clienteSel.CLIENTE_ID, editFields, user.usuario);
-      const actualizado = { ...clienteSel, ...editFields };
+      const { instagram, ...resto } = editFields;
+      const actualizado = { ...clienteSel, ...resto, INSTAGRAM: igNormal(instagram) };
       setClienteSel(actualizado);
       setClientes(prev => prev.map(c => c.CLIENTE_ID === clienteSel.CLIENTE_ID ? actualizado : c));
       setEditandoDireccion(false);
@@ -369,12 +371,13 @@ export default function NuevoPedidoPage() {
                           {clienteSel.DIRECCION && (
                             <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 2 }}>{clienteSel.DIRECCION}</div>
                           )}
+                          <div style={{ marginTop: 2 }}><InstagramLink usuario={clienteSel.INSTAGRAM} /></div>
                         </div>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button
                             className="btn"
                             onClick={() => {
-                              setEditFields({ direccion: clienteSel.DIRECCION || '', ciudad: clienteSel.CIUDAD || '', telefono: clienteSel.TELEFONO || '' });
+                              setEditFields({ direccion: clienteSel.DIRECCION || '', ciudad: clienteSel.CIUDAD || '', telefono: clienteSel.TELEFONO || '', instagram: clienteSel.INSTAGRAM || '' });
                               setEditandoDireccion(true);
                             }}
                             style={{ padding: '4px 10px', fontSize: 12 }}
@@ -390,7 +393,7 @@ export default function NuevoPedidoPage() {
                           <div style={{ fontSize: 11, color: 'var(--text-soft)', fontWeight: 500, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
                             Actualizar datos de {clienteSel.NOMBRE}
                           </div>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                          <div className="m-2col" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                             <div>
                               <label style={{ fontSize: 10, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Dirección</label>
                               <input className="input" value={editFields.direccion} onChange={e => setEditFields(p => ({ ...p, direccion: e.target.value }))} style={{ marginTop: 4, fontSize: 13 }} />
@@ -402,6 +405,10 @@ export default function NuevoPedidoPage() {
                             <div>
                               <label style={{ fontSize: 10, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Teléfono</label>
                               <input className="input" value={editFields.telefono} onChange={e => setEditFields(p => ({ ...p, telefono: e.target.value }))} style={{ marginTop: 4, fontSize: 13 }} />
+                            </div>
+                            <div>
+                              <label style={{ fontSize: 10, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Instagram</label>
+                              <input className="input" value={editFields.instagram} onChange={e => setEditFields(p => ({ ...p, instagram: e.target.value }))} placeholder="@usuario" autoCapitalize="none" autoCorrect="off" style={{ marginTop: 4, fontSize: 13 }} />
                             </div>
                           </div>
                           <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
@@ -468,8 +475,8 @@ export default function NuevoPedidoPage() {
                       <input className="input" value={nuevoCliente.industria} onChange={(e) => setNuevoCliente({ ...nuevoCliente, industria: e.target.value })} style={{ marginTop: 4 }} />
                     </div>
                     <div>
-                      <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Email</label>
-                      <input className="input" value={nuevoCliente.email} onChange={(e) => setNuevoCliente({ ...nuevoCliente, email: e.target.value })} style={{ marginTop: 4 }} />
+                      <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Instagram</label>
+                      <input className="input" value={nuevoCliente.instagram} onChange={(e) => setNuevoCliente({ ...nuevoCliente, instagram: e.target.value })} placeholder="@usuario" autoCapitalize="none" autoCorrect="off" style={{ marginTop: 4 }} />
                     </div>
                   </div>
 
