@@ -19,6 +19,9 @@ const ETAPA_DE_ESTADO: Record<string, string> = {
   'ENTREGADO': '¡En camino a ti!',
 };
 
+// Dominio público de ScrubMe: el link siempre sale con este, aunque la app se abra desde vercel.app
+const DOMINIO_PUBLICO = 'https://scrubmecu.com';
+
 function telWhatsApp(t: string) {
   let d = String(t || '').replace(/\D/g, '');
   if (!d) return '';
@@ -34,7 +37,7 @@ export default function SeguimientoClienta({ pedido }: { pedido: Pedido }) {
   const [copiado, setCopiado] = useState(false);
   const [error, setError] = useState('');
 
-  const link = codigo && typeof window !== 'undefined' ? `${window.location.origin}/seguimiento/${codigo}` : '';
+  const link = codigo ? `${DOMINIO_PUBLICO}/seguimiento/${codigo}` : '';
   const nombre = String(pedido.CLIENTE_NOMBRE || '').trim().split(/\s+/)[0] || '';
   const etapa = ETAPA_DE_ESTADO[String(pedido.ESTATUS_ENVIO || '').toUpperCase()] || '';
   const tel = telWhatsApp(pedido.cliente?.TELEFONO || '');
