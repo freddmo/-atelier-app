@@ -83,7 +83,8 @@ export type Cliente = {
   CIUDAD: string;
   CEDULA_RUC: string;
   INDUSTRIA: string;
-  EMAIL: string;
+  INSTAGRAM?: string;   // @usuario (reemplaza al correo)
+  EMAIL?: string;
 };
 
 export type Totales = {
@@ -115,6 +116,7 @@ export type Pedido = {
   CAJA_EXTRAS: number | string;
   NOTAS: string;
   PRIORIDAD?: number | string;
+  CODIGO_SEGUIMIENTO?: string; // código para que la clienta vea su pedido (SM-XXXXXX)
   cliente: Cliente | null;
   items: Item[];
   costos: Costo[];
@@ -127,4 +129,16 @@ export type Producto = {
   SKU: string;
   NOMBRE: string;
   TIPO_PRENDA: string;
+};
+
+// ── Seguimiento público (lo que ve la clienta) ──
+export type EtapaSeguimiento = { n: number; titulo: string; texto: string };
+export type Seguimiento = {
+  codigo: string;
+  nombre: string;
+  actualizado: string;
+  cancelado: boolean;
+  etapa: number; // 1..6, la de la prenda más atrasada
+  etapas: EtapaSeguimiento[];
+  prendas: { nombre: string; talla: string; largo: string; color: string; cantidad: number }[];
 };
