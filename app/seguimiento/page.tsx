@@ -25,7 +25,6 @@ export default function BuscarSeguimientoPage() {
         <input
           value={codigo}
           onChange={e => setCodigo(e.target.value)}
-          placeholder="SM-7K3X9P"
           autoCapitalize="characters"
           className="input"
           style={{ width: '100%', fontSize: 20, textAlign: 'center', letterSpacing: '0.1em', padding: '12px 14px', marginBottom: 14 }}
