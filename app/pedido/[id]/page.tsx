@@ -15,7 +15,8 @@ import EditarItemModal from '@/components/EditarItemModal';
 import RecibeEditor, { recibeDe } from '@/components/RecibeEditor';
 import CancelarItemModal from '@/components/CancelarItemModal';
 import PerdidaTransitoModal from '@/components/PerdidaTransitoModal';
-import { CourierInput, NotaBodegaInput } from '@/components/OrderCard';
+import SeguimientoClienta from '@/components/SeguimientoClienta';
+import { CourierInput, NotaBodegaInput, InstagramLink } from '@/components/OrderCard';
 
 function fmtMoney(n: number) {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -438,6 +439,8 @@ export default function PedidoDetallePage() {
               </div>
             );
           })()}
+
+          <SeguimientoClienta key={pedido.ORDEN_ID} pedido={pedido} />
         </div>
 
         {/* INFO GRID */}
@@ -468,6 +471,8 @@ export default function PedidoDetallePage() {
               <div style={{ fontSize: 14, color: pedido.cliente?.INDUSTRIA ? 'var(--text)' : 'var(--text-faint)' }}>
                 {pedido.cliente?.INDUSTRIA || 'No especificada'}
               </div>
+              <div style={{ fontSize: 11, color: 'var(--text-faint)', margin: '12px 0 4px' }}>INSTAGRAM</div>
+              <InstagramLink usuario={pedido.cliente?.INSTAGRAM} />
             </div>
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
