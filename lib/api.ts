@@ -1,5 +1,5 @@
 // lib/api.ts — Cliente API v4.0 (Sheet nuevo, lotes de stock)
-import { Pedido, Usuario, Estado, Producto } from './types';
+import { Pedido, Usuario, Estado, Producto, Seguimiento } from './types';
 
 // ── URL del backend (Apps Script) ─────────────────────────────────────────
 // En vez de "hornear" la URL en el build de Vercel (lo que obliga a hacer
@@ -81,7 +81,8 @@ export type Cliente = {
   CIUDAD: string;
   CEDULA_RUC: string;
   INDUSTRIA: string;
-  EMAIL: string;
+  INSTAGRAM?: string;   // @usuario (reemplaza al correo)
+  EMAIL?: string;
 };
 
 export type SetCatalogo = {
@@ -129,7 +130,7 @@ export type CrearPedidoParams = {
     ciudad?: string;
     cedulaRuc?: string;
     industria?: string;
-    email?: string;
+    instagram?: string;
   };
   items: NuevoPedidoItem[];
   recibe?: { nombre: string; telefono: string; cedula: string; direccion: string; ciudad: string }; // si lo recibe otra persona
@@ -428,6 +429,17 @@ export const api = {
     if (!result || result.length === 0) throw new ApiError('Pedido no encontrado', 404);
     return result[0];
   },
+  // Seguimiento para la clienta (público: solo necesita el código)
+  async getSeguimiento(codigo: string): Promise<Seguimiento> {
+    const r = await apiCall<Seguimiento[]>({ action: 'seguimiento', codigo });
+    if (!r || r.length === 0) throw new ApiError('No encontramos ese pedido', 404);
+    return r[0];
+  },
+  // Código del pedido para la app (lo crea si todavía no tiene)
+  async getCodigoSeguimiento(ordenId: string, usuario: string): Promise<string> {
+    const r = await apiCall<{ ordenId: string; codigo: string }[]>({ action: 'getCodigoSeguimiento', ordenId, usuario });
+    return (r && r[0] && r[0].codigo) || '';
+  },
   async getRegalos(): Promise<Regalo[]> {
     return apiCall<Regalo[]>({ action: 'getRegalos' });
   },
@@ -636,7 +648,7 @@ export const api = {
     return apiCall<SetCatalogo[]>({ action: 'getSets' });
   },
   async crearPedido(params: CrearPedidoParams, usuario: string) {
-    return apiCall<{ ordenId: string; clienteId: string; clienteNuevo: boolean; itemsCreados: number; descuentoAplicado: number }>({
+    return apiCall<{ ordenId: string; clienteId: string; clienteNuevo: boolean; itemsCreados: number; descuentoAplicado: number; codigoSeguimiento?: string }>({
       action: 'crearPedido',
       cliente: JSON.stringify(params.cliente),
       items: JSON.stringify(params.items),
@@ -654,7 +666,7 @@ export const api = {
   async crearCliente(
     cliente: {
       nombre: string; telefono?: string; direccion?: string; ciudad?: string;
-      cedulaRuc?: string; industria?: string; email?: string;
+      cedulaRuc?: string; industria?: string; instagram?: string;
     },
     fecha: string,
     usuario: string
@@ -782,7 +794,7 @@ export const api = {
   },
   async actualizarCliente(
     clienteId: string,
-    campos: Partial<{ direccion: string; ciudad: string; telefono: string; email: string; industria: string; cedulaRuc: string }>,
+    campos: Partial<{ direccion: string; ciudad: string; telefono: string; instagram: string; industria: string; cedulaRuc: string }>,
     usuario: string
   ) {
     return apiCall<{ clienteId: string; cambios: string[] }>({
