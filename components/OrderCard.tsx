@@ -268,6 +268,23 @@ export function NotaBodegaInput({ ordenId, valorInicial }: { ordenId: string; va
 
 // Info del cliente para verificar antes de mandar un mensaje — solo
 // aparece cuando se le da clic a "Copiar cobro" o "Listo para enviar".
+// Instagram de la clienta: "@usuario" que abre su perfil (para ver si nos etiquetó o si la seguimos)
+export function igNormal(v: unknown) {
+  const s = String(v ?? '').trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').replace(/^@+/, '').replace(/\s+/g, '');
+  return s ? '@' + s.toLowerCase() : '';
+}
+export function InstagramLink({ usuario }: { usuario: unknown }) {
+  const ig = igNormal(usuario);
+  if (!ig) return <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>Sin Instagram</span>;
+  return (
+    <a href={`https://instagram.com/${ig.slice(1)}`} target="_blank" rel="noopener noreferrer"
+      style={{ fontSize: 12, color: 'var(--text)', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', minHeight: 24 }}>
+      📷 {ig}
+    </a>
+  );
+}
+
 function VerificarInfoCliente({ pedido }: { pedido: Pedido }) {
   const dir = str(pedido.cliente?.DIRECCION);
   const ciudad = str(pedido.cliente?.CIUDAD);
@@ -326,6 +343,8 @@ function CardExtra({ pedido }: { pedido: Pedido }) {
       </div>
 
       <NotaBodegaInput ordenId={pedido.ORDEN_ID} valorInicial={str((pedido as any).NOTA_BODEGA)} />
+
+      <div className="print-hide"><InstagramLink usuario={pedido.cliente?.INSTAGRAM} /></div>
 
       {hayRecibe(recibe) ? null : <VerificarInfoCliente pedido={pedido} />}
 
