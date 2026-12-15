@@ -180,6 +180,7 @@ export type LotePendienteCourier = {
   COSTO_UNITARIO: number;
   ventas?: { ordenId: string; cliente: string; cantidad: number }[];  // piezas del lote que están en pedidos
   CANT_DISPONIBLE?: number;  // piezas sin vender
+  FACTURA?: string;          // factura FIGS del lote (o "Cancelación #0432")
 };
 
 export type CargarCourierParams = {
@@ -319,6 +320,7 @@ export type ItemCourier = {
   ESTATUS_ITEM: string;
   DE_STOCK?: boolean;   // prenda que salió de stock: su courier se carga con su lote
   LOTE?: string;
+  FACTURA?: string;     // factura FIGS con la que se compró (o "Cancelación #0432")
 };
 
 export type PedidoItemsCourier = {
