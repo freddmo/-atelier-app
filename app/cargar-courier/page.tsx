@@ -253,6 +253,7 @@ export default function CargarCourierPage() {
                               <div style={{ fontSize: 13 }}>{it.NOMBRE_PRODUCTO || it.SKU}</div>
                               <div style={{ fontSize: 11, color: 'var(--text-soft)' }}>
                                 {it.TALLA} · {it.LONGITUD} · {it.COLOR}
+                                {it.FACTURA && <> · <span className="mono">{/^\d/.test(it.FACTURA) ? `Factura ${it.FACTURA}` : it.FACTURA}</span></>}
                               </div>
                               {it.DE_STOCK && (
                                 <div style={{ fontSize: 11, color: 'var(--blue)', marginTop: 2 }}>
@@ -308,6 +309,7 @@ export default function CargarCourierPage() {
                       <div className="display" style={{ fontSize: 14 }}>{l.SKU}</div>
                       <div style={{ fontSize: 11, color: 'var(--text-soft)' }}>
                         <span className="mono">{l.LOTE_ID}</span> · {l.TALLA} · {l.LONGITUD} · {l.COLOR}
+                        {l.FACTURA && <> · <span className="mono">{/^\d/.test(l.FACTURA) ? `Factura ${l.FACTURA}` : l.FACTURA}</span></>}
                       </div>
                       {nVend > 0 && (
                         <div style={{ fontSize: 11, color: 'var(--blue)', marginTop: 2 }}>
