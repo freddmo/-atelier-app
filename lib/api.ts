@@ -136,6 +136,7 @@ export type CrearPedidoParams = {
   recibe?: { nombre: string; telefono: string; cedula: string; direccion: string; ciudad: string }; // si lo recibe otra persona
   descuento: { monto: number; nota: string };
   estado: string;
+  vendedora?: string; // ej. 'Daniela Carranza' (comisión fija, la paga ScrubMe)
   notas: string;
   fecha: string;
 };
@@ -391,7 +392,7 @@ export type CorteTotales = {
   gananciaStock: number; entradasNegocio: number; gastosNegocio: number; resultadoNegocio: number;
 };
 export type Corte = {
-  desde: string; hasta: string; sistema: 'nuevo' | 'anterior'; estado: 'ABIERTO' | 'CERRADO' | 'ANTERIOR';
+  desde: string; hasta: string; sistema: 'nuevo' | 'anterior' | 'v3'; estado: 'ABIERTO' | 'CERRADO' | 'ANTERIOR';
   esPrimerCorte?: boolean; fechaCierre?: string; cerradoPor?: string;
   promedios?: { courierPorPieza: number; courierBase: number; empaquePorPedido: number; empaqueBase: number;
     envio: Record<string, number>; envioBase: Record<string, number> };
@@ -416,7 +417,95 @@ export type NuevoMovimiento = {
   origen?: string; destino?: string; aCargoDe?: string; nota?: string;
 };
 
+// ── v3: empaque modular, vendedora, gastos y caja de ScrubMe ──
+export type MaterialInv = {
+  id: string; nombre: string; stockMinimo: number; activo: boolean;
+  stock: number; costoSiguiente: number; valor: number;
+  lotes: { restante: number; costo: number }[];            // en el orden en que se usan (más viejo primero)
+  compras: { id: string; fecha: string; cantidad: number; costo: number; restante: number; inicial: boolean; nota: string }[];
+};
+export type PlantillaEmpaque = { id: string; nombre: string; materiales: Record<string, number> };
+export type InventarioMateriales = { materiales: MaterialInv[]; plantillas: PlantillaEmpaque[]; valorTotal: number };
+export type EmpaqueElegido = { id: string; cant: number }[];
+export type Vendedora = { nombre: string; comision: number };
+export type TipoGasto = 'SUELDO' | 'SUSCRIPCION' | 'MARKETING' | 'TRANSFERENCIA' | 'OTRO' | 'APORTE';
+export const TIPOS_GASTO: { v: TipoGasto; t: string }[] = [
+  { v: 'SUELDO', t: 'Sueldo de Sebastián' }, { v: 'SUSCRIPCION', t: 'Suscripción' },
+  { v: 'MARKETING', t: 'Marketing y publicidad' }, { v: 'TRANSFERENCIA', t: 'Comisión de transferencia' },
+  { v: 'OTRO', t: 'Otro gasto' }, { v: 'APORTE', t: 'Aporte a ScrubMe (entra)' },
+];
+export type Gasto = { id: string; fecha: string; tipo: TipoGasto; tipoNombre: string; monto: number; nota: string; usuario: string };
+export type GrupoCaja = { categoria: string; monto: number; detalle: { fecha: string; ref: string; monto: number }[] };
+export type CajaScrubMe = {
+  inicio: string; configurado: boolean; saldoInicial: number;
+  entradas: number; salidas: number; dinero: number;
+  stockBodega: number; piezasBodega: number; stockCamino: number; piezasCamino: number;
+  materiales: number; total: number;
+  quincenas: { desde: string; hasta: string; entradas: number; salidas: number; resultado: number }[];
+  periodo: { desde: string; hasta: string; entradas: number; salidas: number; resultado: number; entra: GrupoCaja[]; sale: GrupoCaja[] } | null;
+};
+
+/** Costo de usar `cant` unidades de un material (se usan primero las unidades de la compra más vieja). */
+export function costoMaterial(m: MaterialInv | undefined, cant: number): { costo: number; alcanza: boolean } {
+  if (!m) return { costo: 0, alcanza: cant <= 0 };
+  let falta = cant, costo = 0;
+  for (const l of m.lotes) {
+    if (falta <= 0) break;
+    const n = Math.min(falta, l.restante);
+    costo += n * l.costo; falta -= n;
+  }
+  return { costo: Math.round(costo * 100) / 100, alcanza: falta <= 0 };
+}
+
 export const api = {
+  // ── v3 ──
+  async getMatInventario(): Promise<InventarioMateriales> {
+    const r = await apiCall<InventarioMateriales[]>({ action: 'getMatInventario' });
+    return r[0];
+  },
+  async comprarMaterial(c: { materialId?: string; nombreNuevo?: string; cantidad: number; costoUnitario?: number; precioTotal?: number; fecha: string; nota?: string; stockMinimo?: number }, usuario: string) {
+    const params: Record<string, string> = { action: 'comprarMaterial', cantidad: String(c.cantidad), fecha: c.fecha, usuario };
+    if (c.materialId) params.materialId = c.materialId;
+    if (c.nombreNuevo) params.nombreNuevo = c.nombreNuevo;
+    if (c.costoUnitario) params.costoUnitario = String(c.costoUnitario);
+    if (c.precioTotal) params.precioTotal = String(c.precioTotal);
+    if (c.nota) params.nota = c.nota;
+    if (c.stockMinimo !== undefined) params.stockMinimo = String(c.stockMinimo);
+    return apiCall(params);
+  },
+  async guardarMaterial(m: { materialId?: string; nombre: string; stockMinimo: number; activo?: boolean }, usuario: string) {
+    return apiCall({ action: 'guardarMaterial', materialId: m.materialId || '', nombre: m.nombre, stockMinimo: String(m.stockMinimo),
+      activo: m.activo === false ? 'FALSE' : 'TRUE', usuario });
+  },
+  async borrarCompraMaterial(compraId: string, usuario: string) {
+    return apiCall({ action: 'borrarCompraMaterial', compraId, usuario });
+  },
+  async guardarPlantillaEmpaque(t: { plantillaId?: string; nombre: string; materiales: Record<string, number>; activa?: boolean }, usuario: string) {
+    return apiCall({ action: 'guardarPlantillaEmpaque', plantillaId: t.plantillaId || '', nombre: t.nombre,
+      materiales: JSON.stringify(t.materiales), activa: t.activa === false ? 'FALSE' : 'TRUE', usuario });
+  },
+  async getVendedoras(): Promise<Vendedora[]> {
+    return apiCall<Vendedora[]>({ action: 'getVendedoras' });
+  },
+  async setVendedora(ordenId: string, vendedora: string, usuario: string) {
+    return apiCall({ action: 'setVendedora', ordenId, vendedora, usuario });
+  },
+  async getGastos(desde = '', hasta = ''): Promise<Gasto[]> {
+    return apiCall<Gasto[]>({ action: 'getGastos', desde, hasta });
+  },
+  async agregarGasto(g: { tipo: TipoGasto; monto: number; fecha: string; nota?: string }, usuario: string) {
+    return apiCall({ action: 'agregarGasto', tipo: g.tipo, monto: String(g.monto), fecha: g.fecha, nota: g.nota || '', usuario });
+  },
+  async borrarGasto(gastoId: string, usuario: string) {
+    return apiCall({ action: 'borrarGasto', gastoId, usuario });
+  },
+  async getCajaScrubMe(desde = '', hasta = ''): Promise<CajaScrubMe> {
+    const r = await apiCall<CajaScrubMe[]>({ action: 'getCajaScrubMe', desde, hasta });
+    return r[0];
+  },
+  async setCajaInicial(monto: number, fecha: string, usuario: string) {
+    return apiCall({ action: 'setCajaInicial', monto: String(monto), fecha, usuario });
+  },
   async ping() {
     return apiCall<{ message: string }>({ action: 'ping' });
   },
@@ -459,7 +548,8 @@ export const api = {
     itemRows: number[],
     nuevoEstado: string,
     usuario: string,
-    opts: { forzar?: boolean; tipoEmpaque?: string; cantidadCajas?: number; costoDelivery?: number; pinCantidad?: number; pinNota?: string } = {}
+    opts: { forzar?: boolean; tipoEmpaque?: string; cantidadCajas?: number; costoDelivery?: number; pinCantidad?: number; pinNota?: string;
+            empaqueMateriales?: EmpaqueElegido; plantillaNombre?: string } = {}
   ) {
     const params: Record<string, string> = {
       action: 'cambiarEstadoItems',
@@ -474,7 +564,10 @@ export const api = {
     if (opts.costoDelivery && opts.costoDelivery > 0) params.costoDelivery = String(opts.costoDelivery);
     if (opts.pinCantidad && opts.pinCantidad > 0) params.pinCantidad = String(opts.pinCantidad);
     if (opts.pinNota) params.pinNota = opts.pinNota;
-    return apiCall(params);
+    // Empaque modular: lista de materiales y cantidades (reemplaza tipoEmpaque/pinCantidad)
+    if (opts.empaqueMateriales) params.empaqueMateriales = JSON.stringify(opts.empaqueMateriales);
+    if (opts.plantillaNombre) params.plantillaNombre = opts.plantillaNombre;
+    return apiCall<{ costoEmpaque?: number; avisosMateriales?: string[] }>(params);
   },
   async getSetEmpaque(): Promise<SetEmpaque[]> {
     return apiCall<SetEmpaque[]>({ action: 'getSetEmpaque' });
@@ -659,6 +752,7 @@ export const api = {
       notas: params.notas,
       fecha: params.fecha,
       ...(params.recibe ? { recibe: JSON.stringify(params.recibe) } : {}),
+      ...(params.vendedora ? { vendedora: params.vendedora } : {}),
       usuario,
     });
   },
