@@ -117,6 +117,7 @@ export type Pedido = {
   NOTAS: string;
   PRIORIDAD?: number | string;
   CODIGO_SEGUIMIENTO?: string; // código para que la clienta vea su pedido (SM-XXXXXX)
+  VENDEDORA?: string;          // quién vendió el pedido (su comisión la paga ScrubMe)
   cliente: Cliente | null;
   items: Item[];
   costos: Costo[];
