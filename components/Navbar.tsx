@@ -73,6 +73,9 @@ export default function Navbar() {
               <button className={`nav-link ${isActive('/finanzas') ? 'active' : ''}`} onClick={() => router.push('/finanzas')}>Finanzas</button>
             )}
             {isAdmin && (
+              <button className={`nav-link ${isActive('/materiales') ? 'active' : ''}`} onClick={() => router.push('/materiales')}>Materiales</button>
+            )}
+            {isAdmin && (
               <div ref={costosRef} style={{ position: 'relative' }}>
                 <button
                   className={`nav-link ${isCostosActive ? 'active' : ''}`}
@@ -158,6 +161,9 @@ export default function Navbar() {
             )}
             {isAdmin && (
               <button className={`nav-link ${isActive('/finanzas') ? 'active' : ''}`} onClick={() => { router.push('/finanzas'); setMobileOpen(false); }}>Finanzas</button>
+            )}
+            {isAdmin && (
+              <button className={`nav-link ${isActive('/materiales') ? 'active' : ''}`} onClick={() => { router.push('/materiales'); setMobileOpen(false); }}>Materiales</button>
             )}
             {isAdmin && (
               <button className={`nav-link ${isActive('/cargar-factura') ? 'active' : ''}`} onClick={() => { router.push('/cargar-factura'); setMobileOpen(false); }}>📄 Cargar factura FIGS</button>
