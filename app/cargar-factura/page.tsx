@@ -73,7 +73,7 @@ export default function CargarFacturaPage() {
     // hydration entre el servidor (UTC) y el cliente (Ecuador) — este
     // campo SÍ se muestra en pantalla (input de fecha de factura).
     setFecha((() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })());
-    api.getCuentas()
+    Promise.resolve([] as Cuenta[]) // las cuentas ya no se usan (se llevan en Excel)
       .then(cs => setCuentasPago(cs.filter(c => ['BANCO', 'EFECTIVO', 'TARJETA', 'TARJETA_PERSONAL'].includes(c.tipo))))
       .catch(() => setCuentasPago([]));
     load();
@@ -291,14 +291,6 @@ export default function CargarFacturaPage() {
               <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Shipping ($)</label>
               <input type="number" step="0.01" className="input" value={shipping} onChange={(e) => setShipping(e.target.value)} style={{ marginTop: 4 }} />
             </div>
-          </div>
-          <div style={{ marginTop: 16 }}>
-            <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Pagado con</label>
-            <select className="input" value={cuentaPago} onChange={(e) => setCuentaElegida(e.target.value)} style={{ marginTop: 4, maxWidth: 360 }}>
-              {cuentasPago.length === 0 && <option value="">(sin cuentas: se guarda sin cuenta)</option>}
-              {cuentasPago.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
-            <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 4 }}>Si fue con el Amex de Freddy, baja su deuda con el negocio.</div>
           </div>
         </div>
 
