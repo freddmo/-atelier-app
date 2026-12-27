@@ -7,6 +7,7 @@ import { auth } from '@/lib/auth';
 import { Pedido, Estado, ESTADOS } from '@/lib/types';
 import Navbar from '@/components/Navbar';
 import StateModal from '@/components/StateModal';
+import type { EmpaqueValor } from '@/components/EmpaqueSelector';
 import PaymentModal from '@/components/PaymentModal';
 import ItemsStateModal from '@/components/ItemsStateModal';
 import CambioItemModal from '@/components/CambioItemModal';
@@ -135,19 +136,20 @@ export default function PedidoDetallePage() {
     }
   }
 
-  async function handleChangeState(nuevo: Estado, tipoEmpaque?: string, pinCantidad?: number, pinNota?: string, cantidadCajas?: number) {
+  async function handleChangeState(nuevo: Estado, empaque?: EmpaqueValor) {
   if (!pedido) return;
   const user = auth.getUser();
   if (!user) return;
 
   async function intentar(forzar: boolean) {
-    await api.cambiarEstadoItems(
+    const r = await api.cambiarEstadoItems(
       pedido!.ORDEN_ID,
       pedido!.items.map((i: any) => i._rowNum),
       nuevo,
       user!.usuario,
-      { forzar, tipoEmpaque, pinCantidad, pinNota, cantidadCajas }
-    );
+      { forzar, ...(empaque ? { empaqueMateriales: empaque.lista, plantillaNombre: empaque.plantillaNombre } : {}) }
+    ) as { avisosMateriales?: string[] } | null;
+    if (r?.avisosMateriales?.length) alert('Materiales:\n' + r.avisosMateriales.join('\n'));
     setShowModal(false);
     setToast(
       forzar
@@ -482,6 +484,7 @@ export default function PedidoDetallePage() {
                 </div>
               </div>
               <NotaBodegaInput ordenId={pedido.ORDEN_ID} valorInicial={String((pedido as { NOTA_BODEGA?: string }).NOTA_BODEGA ?? '').trim()} />
+              <VendedoraInput ordenId={pedido.ORDEN_ID} valorInicial={String(pedido.VENDEDORA ?? '').trim()} />
               <RecibeEditor
                 ordenId={pedido.ORDEN_ID}
                 inicial={recibeDe(pedido as unknown as Record<string, unknown>)}
@@ -876,5 +879,39 @@ export default function PedidoDetallePage() {
         </div>
       )}
     </>
+  );
+}
+
+
+// Quién vendió el pedido. La comisión de la vendedora la paga ScrubMe (no cambia la ganancia del pedido).
+function VendedoraInput({ ordenId, valorInicial }: { ordenId: string; valorInicial: string }) {
+  const [valor, setValor] = useState(valorInicial);
+  const [opciones, setOpciones] = useState<{ nombre: string; comision: number }[]>([]);
+  const [guardando, setGuardando] = useState(false);
+  useEffect(() => { api.getVendedoras().then(setOpciones).catch(() => setOpciones([])); }, []);
+  useEffect(() => { setValor(valorInicial); }, [valorInicial]);
+  if (!opciones.length && !valor) return null;
+
+  async function cambiar(v: string) {
+    const user = auth.getUser();
+    if (!user) return;
+    const antes = valor;
+    setValor(v); setGuardando(true);
+    try { await api.setVendedora(ordenId, v, user.usuario); }
+    catch (e) { setValor(antes); alert('No se pudo guardar: ' + (e instanceof Error ? e.message : 'error')); }
+    finally { setGuardando(false); }
+  }
+  const com = opciones.find(o => o.nombre === valor)?.comision;
+  return (
+    <div>
+      <div style={{ fontSize: 11, color: 'var(--text-faint)', marginBottom: 6 }}>VENDIDO POR</div>
+      <select className="input" value={valor} disabled={guardando} onChange={e => cambiar(e.target.value)} style={{ maxWidth: 320 }}>
+        <option value="">Nosotros</option>
+        {opciones.map(o => <option key={o.nombre} value={o.nombre}>{o.nombre} · ${o.comision} comisión</option>)}
+      </select>
+      {valor && com !== undefined && (
+        <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 4 }}>Comisión ${com} · la paga ScrubMe</div>
+      )}
+    </div>
   );
 }
