@@ -35,9 +35,8 @@ export default function PaymentModal({ ordenId, saldoActual, onClose, onSaved }:
   const [cuenta, setCuenta] = useState('');
 
   useEffect(() => {
-    api.getCuentas()
-      .then(cs => setCuentas(cs.filter(c => c.tipo === 'BANCO' || c.tipo === 'EFECTIVO')))
-      .catch(() => setCuentas([]));
+    // Las cuentas ya no se usan en la app (se llevan en Excel): no se pide a qué cuenta llegó.
+    setCuentas([]);
   }, []);
 
   // Para pagos se muestran primero las cuentas que reciben pagos de clientas (y efectivo);
