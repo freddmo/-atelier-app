@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, Cliente, SetCatalogo, NuevoPedidoItem, CrearPedidoParams, LoteStock } from '@/lib/api';
+import { api, Cliente, SetCatalogo, NuevoPedidoItem, CrearPedidoParams, LoteStock, type Vendedora } from '@/lib/api';
 import { Producto } from '@/lib/types';
 import { auth } from '@/lib/auth';
 import Navbar from '@/components/Navbar';
@@ -62,6 +62,9 @@ export default function NuevoPedidoPage() {
   const [lineas, setLineas] = useState<LineaProducto[]>([]);
   const [precioNegociado, setPrecioNegociado] = useState('');
   const [notas, setNotas] = useState('');
+  const [vendedora, setVendedora] = useState(''); // '' = lo vendimos nosotros
+  const [vendedoras, setVendedoras] = useState<Vendedora[]>([]);
+  useEffect(() => { api.getVendedoras().then(setVendedoras).catch(() => setVendedoras([])); }, []);
   const [otraRecibe, setOtraRecibe] = useState(false);
   const [recibe, setRecibe] = useState<Recibe>({ ...RECIBE_VACIO });
   const [fecha, setFecha] = useState('');
@@ -314,6 +317,7 @@ export default function NuevoPedidoPage() {
       estado: 'HACER PEDIDO',
       notas: notas.trim(),
       fecha,
+      ...(vendedora ? { vendedora } : {}),
       ...(otraRecibe && hayRecibe(recibe) ? { recibe } : {}),
     };
 
@@ -673,6 +677,27 @@ export default function NuevoPedidoPage() {
                 <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Notas</label>
                 <input className="input" value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Notas del pedido…" style={{ marginTop: 4 }} />
               </div>
+              {vendedoras.length > 0 && (
+                <div style={{ marginTop: 12 }}>
+                  <label style={{ fontSize: 11, color: 'var(--text-faint)', textTransform: 'uppercase' }}>Vendido por</label>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                    {[{ nombre: '', comision: 0 }, ...vendedoras].map(v => {
+                      const sel = vendedora === v.nombre;
+                      return (
+                        <button key={v.nombre || 'nosotros'} type="button" onClick={() => setVendedora(v.nombre)}
+                          style={{
+                            minHeight: 40, padding: '0 14px', borderRadius: 100, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+                            border: `1px solid ${sel ? 'var(--text)' : 'var(--border)'}`,
+                            background: sel ? 'var(--text)' : 'var(--surface)', color: sel ? 'var(--surface)' : 'var(--text)',
+                          }}>
+                          {v.nombre ? `${v.nombre} · $${v.comision} comisión` : 'Nosotros'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {vendedora && <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 6 }}>La comisión la paga ScrubMe; no cambia la ganancia del pedido.</div>}
+                </div>
+              )}
             </div>
 
             {/* 4. RESUMEN */}
